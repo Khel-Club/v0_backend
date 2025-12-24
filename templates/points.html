@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cumulative Points</title>
+</head>
+<body>
+    <h1>Cumulative Points</h1>
+    <table border="1">
+        <thead>
+            <tr>
+                <th>Team Name</th>
+                <th>Total Points</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for team in team_points %}
+                <tr>
+                    <td>{{ team.team_name }}</td>
+                    <td>{{ team.total_points }}</td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</body>
+</html>

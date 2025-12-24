@@ -1,50 +1,59 @@
 from flask import request, jsonify
 from models import Team, Player, Tournament, Round, db, SuperTournament
 from . import team_bp
-import uuid
+import random
+import string
 
 def generate_uuid():
-    return str(uuid.uuid4())
+    """Generate a 5-character alphanumeric UUID"""
+    # Use uppercase letters and digits for better readability
+    characters = string.ascii_uppercase + string.digits
+    while True:
+        new_uuid = ''.join(random.choices(characters, k=5))
+        # Check if UUID already exists
+        if not Player.query.filter_by(uuid=new_uuid).first():
+            return new_uuid
 
 @team_bp.route('/player/register', methods=['POST'])
 def register_player():
     data = request.json
-    required_fields = ['tournament_id', 'match_type', 'first_name', 'last_name', 
-                      'gender', 'age', 'mobile_number', 'email', 'skill_type']
-    
+    required_fields = ['tournament_id', 'match_type', 'first_name', 'last_name',
+                       'gender', 'age', 'mobile_number', 'email', 'skill_type']
+
     # Validate required fields
     if not all(field in data for field in required_fields):
         return jsonify({'error': f'Missing required fields. Required: {", ".join(required_fields)}'}), 400
-    
+
     # Validate match type
     valid_match_types = ['singles', 'doubles']
     match_type = data['match_type'].lower()
     if match_type not in valid_match_types:
         return jsonify({'error': 'Invalid match type. Must be either singles or doubles'}), 400
-    
+
     # Validate skill type
     valid_skill_types = ['beginner', 'intermediate', 'advanced', 'professional']
     skill_type = data['skill_type'].lower()
     if skill_type not in valid_skill_types:
         return jsonify({'error': f'Invalid skill type. Must be one of: {", ".join(valid_skill_types)}'}), 400
-    
+
     # Check if tournament exists and get super_tournament_id
     tournament = Tournament.query.get(data['tournament_id'])
     if not tournament:
         return jsonify({'error': 'Tournament not found'}), 404
-    
+
     if not tournament.season or not tournament.season.super_tournament:
         return jsonify({'error': 'Tournament must be part of a super tournament'}), 400
-    
+
     super_tournament_id = tournament.season.super_tournament.id
-    
+
     try:
         # Check if player already exists in this super tournament by phone number
         existing_player = Player.query.filter_by(
             phone_number=data['mobile_number'],
             super_tournament_id=super_tournament_id
         ).first()
-        
+
+        response_data= {}
         if existing_player:
             player1 = existing_player
             # Update player details if provided
@@ -64,28 +73,9 @@ def register_player():
                 super_tournament_id=super_tournament_id,
                 uuid=generate_uuid()
             )
-            db.session.add(player1)
-        
-        # Generate team_id
-        team_count = Team.query.filter_by(tournament_id=data['tournament_id']).count()
-        new_team_id = f"{data['tournament_id']}_{team_count + 1}"
-        
-        # Create new team
-        team = Team(
-            team_id=new_team_id,
-            name=f"Team {team_count + 1}",
-            tournament_id=data['tournament_id'],
-            player1_uuid=player1.uuid
-        )
-        db.session.add(team)
-        
-        # Initialize response data
-        response_data = {
-            'message': 'Registration successful',
-            'team_id': team.team_id,
-            'players': [player1.id]
-        }
-        
+            db.session.add(player1)  # Add player1 to session
+
+        # Now handle player2
         if match_type == 'doubles':
             if 'player2' not in data:
                 db.session.rollback()
@@ -93,24 +83,26 @@ def register_player():
 
             player2_data = data['player2']
             required_player2_fields = ['first_name', 'last_name', 'gender', 'age',
-                                     'mobile_number', 'email', 'skill_type']
-            
+                                       'mobile_number', 'email', 'skill_type']
+
             if not all(field in player2_data for field in required_player2_fields):
                 db.session.rollback()
-                return jsonify({'error': f'Missing required fields for player 2. Required: {", ".join(required_player2_fields)}'}), 400
-            
+                return jsonify({
+                                   'error': f'Missing required fields for player 2. Required: {", ".join(required_player2_fields)}'}), 400
+
             # Validate player2 skill type
             skill_type2 = player2_data['skill_type'].lower()
             if skill_type2 not in valid_skill_types:
                 db.session.rollback()
-                return jsonify({'error': f'Invalid skill type for player 2. Must be one of: {", ".join(valid_skill_types)}'}), 400
-            
+                return jsonify(
+                    {'error': f'Invalid skill type for player 2. Must be one of: {", ".join(valid_skill_types)}'}), 400
+
             # Check if player2 already exists in this super tournament
             existing_player2 = Player.query.filter_by(
                 phone_number=player2_data['mobile_number'],
                 super_tournament_id=super_tournament_id
             ).first()
-            
+
             if existing_player2:
                 player2 = existing_player2
                 # Update player2 details if provided
@@ -130,20 +122,38 @@ def register_player():
                     super_tournament_id=super_tournament_id,
                     uuid=generate_uuid()
                 )
-                db.session.add(player2)
-            
-            # Set player2_uuid in team
-            team.player2_uuid = player2.uuid
-            
-            # Add player2 ID to response
-            response_data['players'].append(player2.id)
-        
-        db.session.commit()
+                db.session.add(player2)  # Add player2 to session
+
+            # Generate team_id
+            team_count = Team.query.filter_by(tournament_id=data['tournament_id']).count()
+            new_team_id = f"{data['tournament_id']}_{team_count + 1}"
+
+            team_name = f"Team {team_count + 1}"  # Name will be set correctly
+
+            # Create new team with both players
+            team = Team(
+                team_id=new_team_id,
+                name= team_name,
+                tournament_id=data['tournament_id'],
+                player1_uuid=player1.uuid,
+                player2_uuid=player2.uuid  # Ensure player2_uuid is set
+            )
+            db.session.add(team)  # Add team to session
+
+            # Add both player IDs to response
+            response_data = {
+                'message': 'Registration successful',
+                'team_id': team.team_id,
+                'players': [player1.id, player2.id]
+            }
+
+        db.session.commit()  # Commit all changes at once
         return jsonify(response_data), 201
-        
+
     except Exception as e:
-        db.session.rollback()
+        db.session.rollback()  # Rollback if there's any error
         return jsonify({'error': str(e)}), 500
+
 
 @team_bp.route('/teams', methods=['GET'])
 def get_all_teams():

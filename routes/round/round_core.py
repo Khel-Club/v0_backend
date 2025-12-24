@@ -1,6 +1,7 @@
 from flask import request, jsonify
 from models import Tournament, Team, Player, Match, Score, Round, db
 from . import round_bp
+from .round_helpers import get_cumulative_points_for_round
 
 @round_bp.route('/create-round', methods=['POST'])
 def create_round():
@@ -46,8 +47,38 @@ def create_round():
 
     if num_of_top_teams_to_promote:
         # Call the cumulative points API to get the top teams
-        standings_response = get_cumulative_points_for_round(tournament_id)
-        standings_data = standings_response.get_json()
+        standings_response, status_code = get_cumulative_points_for_round(tournament_id)
+
+        # Print the response to check its status code and data
+        print(status_code)  # Now print the status code correctly
+        print(standings_response.data)  # This prints the raw response data
+
+        # Check if the response is successful (status code 200)
+        if status_code == 200:
+            try:
+                # Try to parse the JSON response
+                standings_data = standings_response.get_json()
+                if not standings_data or 'standings' not in standings_data:
+                    return jsonify({'error': 'No standings available for this tournament'}), 404
+
+                # If the response contains valid JSON, process it
+                print(standings_data)  # This will print the parsed JSON
+                # Get the top `num_of_top_teams_to_promote` teams
+                sorted_teams = sorted(standings_data['standings'],
+                                      key=lambda x: (x['total_points'], x['points_difference']), reverse=True)
+                top_teams = sorted_teams[:int(num_of_top_teams_to_promote)]
+
+                # Extract team_ids
+                team_ids_to_use = [team['team_id'] for team in top_teams]
+            except Exception as e:
+                # If there's a problem parsing the JSON, handle it
+                print(f"Error parsing JSON: {e}")
+                return jsonify({'error': 'Failed to parse the standings data from the API'}), 500
+        else:
+            # Handle any non-200 responses
+            print(f"Error: Received status code {status_code}")
+            print(standings_response.data)  # This prints the error message or non-JSON data
+            return jsonify({'error': 'Failed to retrieve standings for the tournament'}), status_code
 
         # Get the top `num_of_top_teams_to_promote` teams
         sorted_teams = sorted(standings_data['standings'], key=lambda x: (x['total_points'], x['points_difference']), reverse=True)

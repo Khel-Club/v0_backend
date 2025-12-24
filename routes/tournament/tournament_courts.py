@@ -389,7 +389,7 @@ def get_court_matches(tournament_id):
     })
 
 @tournament_bp.route('/tournaments/<int:tournament_id>/assign-to-court', methods=['POST'])
-def assign_match_to_court():
+def assign_match_to_court(tournament_id):
     """Assign a match to a court with an order"""
     data = request.get_json()
     
@@ -433,7 +433,7 @@ def assign_match_to_court():
         return jsonify({'error': str(e)}), 500
 
 @tournament_bp.route('/tournaments/<int:tournament_id>/reorder-court', methods=['PUT'])
-def reorder_court_matches():
+def reorder_court_matches(tournament_id):
     """Reorder matches within a court"""
     data = request.get_json()
     

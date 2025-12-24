@@ -150,7 +150,7 @@ def list_pools():
         return jsonify({'error': str(e)}), 500
 
 @match_ops_bp.route('/pools/<pool_name>', methods=['DELETE'])
-def delete_pool():
+def delete_pool(pool_name):
     """Delete a pool and all its matches"""
     tournament_id = request.args.get('tournament_id')
 

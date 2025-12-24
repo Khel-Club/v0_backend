@@ -36,27 +36,38 @@ def get_all_round_points():
         
     return jsonify(round_points), 200
 
+
 @score_bp.route('/points/cumulative/html', methods=['GET'])
 def get_cumulative_points_html():
-    tournament_id = request.args.get('tournament_id')
-    if not tournament_id:
-        return jsonify({"error": "Tournament ID is required"}), 400
-        
-    # Get all teams and their total points
-    teams = Team.query.filter_by(tournament_id=tournament_id).all()
-    team_points = []
-    
-    for team in teams:
-        total_points = db.session.query(func.sum(Score.score)).filter_by(team_id=team.team_id).scalar() or 0
-        team_points.append({
-            'team_name': team.name,
-            'total_points': total_points
-        })
-        
-    # Sort by points in descending order
-    team_points.sort(key=lambda x: x['total_points'], reverse=True)
-    
-    return render_template('points.html', team_points=team_points)
+    try:
+        tournament_id = request.args.get('tournament_id')
+        if not tournament_id:
+            return jsonify({"error": "Tournament ID is required"}), 400
+
+        # Get all teams and their total points
+        teams = Team.query.filter_by(tournament_id=tournament_id).all()
+        if not teams:
+            return jsonify({"error": "No teams found for the given tournament ID"}), 404
+
+        team_points = []
+
+        for team in teams:
+            total_points = db.session.query(func.sum(Score.score)).filter_by(team_id=team.team_id).scalar() or 0
+            team_points.append({
+                'team_name': team.name,
+                'total_points': total_points
+            })
+
+        # Sort by points in descending order
+        team_points.sort(key=lambda x: x['total_points'], reverse=True)
+
+        # Return the template with data
+        return render_template('points.html', team_points=team_points)
+
+    except Exception as e:
+        # Log and return a 500 error with details
+        print(f"Error occurred: {str(e)}")
+        return jsonify({"error": "An internal server error occurred"}), 500
 
 @score_bp.route('/points/cumulative/<int:tournament_id>', methods=['GET'])
 def get_cumulative_points(tournament_id):
